@@ -1,0 +1,44 @@
+# Set the key first: export ARXIV_SCALED_API__TOKEN=<a long random value>
+services:
+  app:
+    build: .
+    environment:
+      ARXIV_SCALED_PROFILE: server
+      ARXIV_SCALED_VECTOR__QDRANT_URL: http://qdrant:6333
+      ARXIV_SCALED_API__TOKEN: ${ARXIV_SCALED_API__TOKEN:?Set ARXIV_SCALED_API__TOKEN}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - app-data:/data
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    restart: unless-stopped
+  scheduler:
+    build: .
+    command: ["schedule"]
+    environment:
+      ARXIV_SCALED_PROFILE: server
+      ARXIV_SCALED_VECTOR__QDRANT_URL: http://qdrant:6333
+    volumes:
+      - app-data:/data
+    healthcheck:
+      disable: true
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    restart: unless-stopped
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      # The image has no curl. This opens the port with bash.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+volumes:
+  app-data:
+  qdrant-data:

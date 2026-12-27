@@ -1,0 +1,9 @@
+[
+  {"name": "Find a reported number", "applies_when": "The question asks for a number, score, accuracy, size, or count that a paper reports.", "steps": "1. Find the sentence that names the metric and the method. 2. Copy the number with its unit. 3. Do not compute a new number."},
+  {"name": "Compare two methods", "applies_when": "The question asks how two methods or models differ, or which one is better.", "steps": "1. State the fact for the first method. 2. State the fact for the second method. 3. Compare only the same metric on the same data."},
+  {"name": "Identify a method", "applies_when": "The question asks which method, model, or approach does something.", "steps": "1. Find the sentence that describes the action. 2. Copy the name of the method in that sentence."},
+  {"name": "Check a claim", "applies_when": "The question asks yes or no about a claim.", "steps": "1. Find the sentence about the claim. 2. Look for words such as not, only, or fails. 3. Answer yes only when the sentence states the claim."},
+  {"name": "List all items", "applies_when": "The question asks to list methods, datasets, tasks, or limits.", "steps": "1. Take one item from each sentence. 2. Remove items that are the same. 3. Do not add items from memory."},
+  {"name": "State the limits", "applies_when": "The question asks about limits, weaknesses, or failure cases.", "steps": "1. Look for words such as however, limitation, or fails. 2. Report only the limits that the authors state."},
+  {"name": "Explain a mechanism", "applies_when": "The question asks how a method works.", "steps": "1. State the input. 2. State the main operation. 3. State the output. 4. Use the terms of the paper."}
+]

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Citation map</title>
+<style>
+body{margin:0;font:14px/1.4 system-ui,sans-serif;color:#1a1a1a;background:#fff}
+header,section{padding:8px 16px}
+h1{font-size:18px;margin:0 0 4px}
+h2{font-size:15px}
+.controls{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+input[type=number]{width:6em}
+#view{display:flex;flex-wrap:wrap;gap:8px}
+svg{flex:3 1 600px;height:65vh;border:1px solid #888;touch-action:none;cursor:grab;background:#fff}
+#details{flex:1 1 240px;max-height:65vh;overflow:auto;border:1px solid #888;padding:8px}
+line{stroke:#777;stroke-width:.6;stroke-opacity:var(--edge,.6)}
+line.main{stroke:#c0392b;stroke-width:2.5;stroke-opacity:1}
+circle{stroke:#222;stroke-width:.7;cursor:pointer}
+circle.unknown{stroke-dasharray:2 2}
+circle.seed{stroke-width:3}
+.dim{opacity:.12}
+.picked{stroke:#000;stroke-width:4}
+.hidden{display:none}
+text{font-size:11px;fill:#444}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid #ddd;text-align:left;padding:3px 6px;vertical-align:top}
+td button{all:unset;cursor:pointer;text-decoration:underline}
+td button:focus-visible,button:focus-visible{outline:2px solid #0b57d0}
+</style>
+</head>
+<body>
+<header>
+<h1>Citation map</h1>
+<p id="summary"></p>
+<p>An arrow points from the citing paper to the cited paper. Time goes from left to right. The time scale gives each paper the same width. A larger circle has more citations. A dashed circle has an unknown count. A thick border marks a seed paper. Red lines show the main path. A citation count is not proof that a claim is true.</p>
+<div class="controls">
+<label>Search <input id="search" type="search"></label>
+<label>From year <input id="from" type="number"></label>
+<label>To year <input id="to" type="number"></label>
+<label>Color by <select id="color"><option value="community">community</option><option value="field">field</option></select></label>
+<button id="in" type="button">Zoom in</button>
+<button id="out" type="button">Zoom out</button>
+<button id="fit" type="button">Fit</button>
+</div>
+</header>
+<section id="view">
+<svg id="graph" role="img" aria-label="Citation graph. The table below holds the same data."></svg>
+<div id="details" aria-live="polite">Select a paper in the graph or in the table.</div>
+</section>
+<section>
+<h2>Papers</h2>
+<table>
+<thead><tr><th>Title</th><th>Date</th><th>Citations</th><th>Field</th><th>Community</th><th>Cites</th><th>Cited by</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+</section>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("data").textContent);
+const NS = "http://www.w3.org/2000/svg";
+const COLORS = ["#4477aa","#ee6677","#228833","#ccbb44","#66ccee","#aa3377","#ee8833","#332288","#999933","#bbbbbb"];
+const byId = new Map(data.nodes.map(n => [n.paper, n]));
+const cites = new Map(), citedBy = new Map();
+for (const [a, b] of data.edges) {
+  (cites.get(a) || cites.set(a, []).get(a)).push(b);
+  (citedBy.get(b) || citedBy.set(b, []).get(b)).push(a);
+}
+const svg = document.getElementById("graph");
+const $ = id => document.getElementById(id);
+const label = n => n.title || n.paper;
+const count = n => n.citation_count === null ? "unknown" : String(n.citation_count);
+const year = n => n.published ? Number(n.published.slice(0, 4)) : null;
+function make(tag, attributes, parent) {
+  const element = document.createElementNS(NS, tag);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  if (parent) parent.appendChild(element);
+  return element;
+}
+// Rank scale: most papers of a map are recent, and a linear time axis stacks them.
+const dates = data.nodes.filter(n => n.published).map(n => n.published).sort();
+const WIDTH = 2000;
+const xAt = rank => 60 + rank / Math.max(1, dates.length - 1) * (WIDTH - 90);
+const rankOf = new Map();
+dates.forEach((d, i) => { if (!rankOf.has(d)) rankOf.set(d, i); });
+const xOf = n => n.published ? xAt(rankOf.get(n.published)) : 20;
+const radius = n => 3 + (n.citation_count === null ? 1 : 1.8 * Math.log10(1 + n.citation_count));
+const circles = new Map(), lines = [], rows = new Map(), places = new Map();
+let box = [0, 0, WIDTH, 800], home = box, picked = null;
+function colorIndex(n) {
+  if ($("color").value === "community") return n.community % COLORS.length;
+  const fields = [...new Set(data.nodes.map(x => x.field))].sort();
+  return fields.indexOf(n.field) % COLORS.length;
+}
+function layout() {
+  const lanes = new Map();
+  for (const n of data.nodes) (lanes.get(n.community) || lanes.set(n.community, []).get(n.community)).push(n);
+  let top = 30;
+  for (const key of [...lanes.keys()].sort((a, b) => a - b)) {
+    const placed = [];
+    let bottom = top;
+    for (const n of lanes.get(key).sort((a, b) => xOf(a) - xOf(b))) {
+      const x = xOf(n), r = radius(n);
+      let y = top + r;
+      while (placed.some(p => Math.hypot(p.x - x, p.y - y) < p.r + r + 2)) y += 4;
+      placed.push({x, y, r});
+      places.set(n.paper, {x, y, r});
+      bottom = Math.max(bottom, y + r);
+    }
+    top = bottom + 24;
+  }
+  return top;
+}
+function draw() {
+  const height = layout();
+  const defs = make("defs", {}, svg);
+  const arrow = make("marker", {id: "arrow", viewBox: "0 0 10 10", refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto"}, defs);
+  make("path", {d: "M0,0L10,5L0,10z", fill: "#777"}, arrow);
+  let shownYear = "", lastX = -Infinity;
+  dates.forEach((d, i) => {
+    if (d.slice(0, 4) === shownYear || xAt(i) - lastX < 40) return;
+    shownYear = d.slice(0, 4);
+    lastX = xAt(i);
+    make("text", {x: lastX, y: 14}, svg).textContent = shownYear;
+  });
+  if (data.edges.length > 500) svg.style.setProperty("--edge", "0.15");
+  const main = new Set();
+  for (let i = 1; i < data.main_path.length; i++) main.add(data.main_path[i] + " " + data.main_path[i - 1]);
+  for (const [a, b] of data.edges) {
+    const from = places.get(a), to = places.get(b);
+    const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    const line = make("line", {x1: from.x, y1: from.y, x2: to.x - (to.x - from.x) * to.r / length, y2: to.y - (to.y - from.y) * to.r / length, "marker-end": "url(#arrow)"}, svg);
+    if (main.has(a + " " + b)) line.classList.add("main");
+    lines.push({a, b, line});
+  }
+  for (const line of svg.querySelectorAll("line.main")) svg.appendChild(line);
+  for (const n of data.nodes) {
+    const p = places.get(n.paper);
+    const circle = make("circle", {cx: p.x, cy: p.y, r: p.r}, svg);
+    make("title", {}, circle).textContent = label(n);
+    if (n.citation_count === null) circle.classList.add("unknown");
+    if (n.seed) circle.classList.add("seed");
+    circle.addEventListener("click", () => select(n.paper));
+    circles.set(n.paper, circle);
+  }
+  home = box = [0, 0, WIDTH + 40, height];
+  apply();
+}
+function paint() { for (const n of data.nodes) circles.get(n.paper).setAttribute("fill", COLORS[colorIndex(n)]); }
+function apply() { svg.setAttribute("viewBox", box.join(" ")); }
+function zoom(factor, cx = box[0] + box[2] / 2, cy = box[1] + box[3] / 2) {
+  box = [cx - (cx - box[0]) * factor, cy - (cy - box[1]) * factor, box[2] * factor, box[3] * factor];
+  apply();
+}
+function point(event) {
+  return new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+}
+svg.addEventListener("wheel", e => { e.preventDefault(); const p = point(e); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, {passive: false});
+let drag = null;
+svg.addEventListener("pointerdown", e => { if (e.target === svg || e.target.tagName === "line") { drag = point(e); svg.setPointerCapture(e.pointerId); } });
+svg.addEventListener("pointermove", e => { if (!drag) return; const p = point(e); box = [box[0] + drag.x - p.x, box[1] + drag.y - p.y, box[2], box[3]]; apply(); });
+svg.addEventListener("pointerup", () => { drag = null; });
+$("in").addEventListener("click", () => zoom(1 / 1.3));
+$("out").addEventListener("click", () => zoom(1.3));
+$("fit").addEventListener("click", () => { box = home; apply(); });
+function add(parent, tag, text) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  parent.appendChild(element);
+  return element;
+}
+function list(parent, heading, ids) {
+  add(parent, "h3", heading + " (" + ids.length + ")");
+  const ul = add(parent, "ul");
+  for (const id of ids) add(ul, "li", label(byId.get(id)));
+}
+function select(id) {
+  if (picked) circles.get(picked).classList.remove("picked");
+  picked = id;
+  circles.get(id).classList.add("picked");
+  const n = byId.get(id), panel = $("details");
+  panel.replaceChildren();
+  add(panel, "h2", label(n));
+  if (n.retracted) add(panel, "p", "Warning: OpenAlex marks this paper as retracted.");
+  add(panel, "p", "Date: " + (n.published || "unknown") + ". Citations: " + count(n) + ". Field: " + (n.field || "unknown") + ". " + (n.in_library ? "In the library." : "Not in the library."));
+  if (n.arxiv_id && /^[a-z0-9./-]+$/i.test(n.arxiv_id)) {
+    const link = add(add(panel, "p"), "a", "arXiv " + n.arxiv_id);
+    link.href = "https://arxiv.org/abs/" + n.arxiv_id;
+    link.rel = "noreferrer noopener";
+  }
+  list(panel, "Cites", cites.get(id) || []);
+  list(panel, "Cited by", citedBy.get(id) || []);
+}
+function filter() {
+  const words = $("search").value.trim().toLowerCase();
+  const from = Number($("from").value) || -Infinity, to = Number($("to").value) || Infinity;
+  const bounded = $("from").value !== "" || $("to").value !== "";
+  const shown = new Set();
+  for (const n of data.nodes) {
+    const y = year(n);
+    const inside = y === null ? !bounded : y >= from && y <= to;
+    const found = !words || (label(n) + " " + n.paper).toLowerCase().includes(words);
+    circles.get(n.paper).classList.toggle("hidden", !inside);
+    circles.get(n.paper).classList.toggle("dim", !found);
+    rows.get(n.paper).classList.toggle("hidden", !(inside && found));
+    if (inside) shown.add(n.paper);
+  }
+  for (const {a, b, line} of lines) line.classList.toggle("hidden", !(shown.has(a) && shown.has(b)));
+}
+function table() {
+  for (const n of data.nodes) {
+    const row = add($("rows"), "tr");
+    const button = add(add(row, "td"), "button", label(n));
+    button.type = "button";
+    button.addEventListener("click", () => { select(n.paper); $("details").scrollIntoView({block: "nearest"}); });
+    for (const value of [n.published || "unknown", count(n), n.field, n.community, (cites.get(n.paper) || []).length, (citedBy.get(n.paper) || []).length]) add(row, "td", value);
+    rows.set(n.paper, row);
+  }
+}
+$("summary").textContent = data.nodes.length + " papers, " + data.edges.length + " citations. " + data.notes.join(" ");
+draw();
+paint();
+table();
+for (const id of ["search", "from", "to"]) $(id).addEventListener("input", filter);
+$("color").addEventListener("change", paint);
+</script>
+</body>
+</html>

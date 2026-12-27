@@ -1,0 +1,78 @@
+{
+  "date": "2026-12-26",
+  "command": "arxiv-scaled eval classifier --seed 0",
+  "seed": 0,
+  "versions": {
+    "python": "3.11.13",
+    "arxiv-scaled": "1.0.0",
+    "fastembed": "0.10.0",
+    "onnxruntime-directml": "1.24.4",
+    "numpy": "2.4.6",
+    "scikit-learn": "1.9.1",
+    "httpx": "0.29.0"
+  },
+  "dataset": {
+    "name": "arXiv abstracts, primary group",
+    "train": 1200,
+    "test": 600,
+    "groups": [
+      "Computer Science",
+      "Economics",
+      "Electrical Engineering and Systems Science",
+      "Mathematics",
+      "Physics",
+      "Quantitative Biology",
+      "Quantitative Finance",
+      "Statistics"
+    ],
+    "train_published": [
+      "2025-01-06 00:02:52+00:00",
+      "2025-03-01 03:15:13+00:00"
+    ],
+    "test_published": [
+      "2026-06-01 00:05:46+00:00",
+      "2026-06-17 13:07:10+00:00"
+    ]
+  },
+  "results": {
+    "tfidf": {
+      "macro_f1": {
+        "value": 0.7805183229506278,
+        "ci_low": 0.7476002882879538,
+        "ci_high": 0.8106633440446754
+      },
+      "accuracy": {
+        "value": 0.7783333333333333,
+        "ci_low": 0.7483333333333333,
+        "ci_high": 0.81
+      },
+      "expected_calibration_error": 0.24359950759924628
+    },
+    "linear": {
+      "macro_f1": {
+        "value": 0.7983161305991427,
+        "ci_low": 0.7658944060124633,
+        "ci_high": 0.830604570960443
+      },
+      "accuracy": {
+        "value": 0.7983333333333333,
+        "ci_low": 0.7666666666666667,
+        "ci_high": 0.8333333333333334
+      },
+      "expected_calibration_error": 0.024648489094746404
+    },
+    "zero_shot": {
+      "macro_f1": {
+        "value": 0.5104876590777205,
+        "ci_low": 0.4739994894721798,
+        "ci_high": 0.5425050625340402
+      },
+      "accuracy": {
+        "value": 0.585,
+        "ci_low": 0.5466666666666666,
+        "ci_high": 0.625
+      },
+      "expected_calibration_error": null
+    }
+  }
+}
